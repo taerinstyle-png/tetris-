@@ -1,0 +1,255 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🍰 음식 테트리스 모바일 🍫</title>
+<style>
+    body {
+        margin: 0;
+        font-family: 'Comic Sans MS', cursive;
+        background: linear-gradient(135deg, #ffe6e6, #fff0f5);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+    }
+    h1 {
+        color: #ff69b4;
+        text-shadow: 2px 2px #fff;
+        font-size: 1.5rem;
+    }
+    #game-container {
+        position: relative;
+        width: 90vw;
+        max-width: 320px;
+        height: 70vh;
+        max-height: 480px;
+        background: #fff8f0;
+        border: 5px solid #ffb6c1;
+        border-radius: 10px;
+        overflow: hidden;
+    }
+    .cell {
+        width: calc(90vw / 10);
+        height: calc(70vh / 20);
+        position: absolute;
+        background-size: cover;
+        border-radius: 5px;
+    }
+    #score {
+        margin: 10px;
+        font-size: 1.2rem;
+        color: #ff69b4;
+    }
+    button {
+        padding: 10px;
+        background: #ff69b4;
+        color: white;
+        border: none;
+        border-radius: 8px;
+        font-size: 16px;
+        cursor: pointer;
+    }
+    button:hover {
+        background: #ff85c1;
+    }
+    /* ✅ 모바일 컨트롤 버튼 */
+    #controls {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        margin-top: 15px;
+    }
+    .control-btn {
+        width: 60px;
+        height: 60px;
+        font-size: 18px;
+        background: #ff69b4;
+        color: white;
+        border-radius: 50%;
+        border: none;
+        cursor: pointer;
+    }
+    .control-btn:active {
+        background: #ff85c1;
+    }
+</style>
+</head>
+<body>
+    <h1>🍰 음식 테트리스 🍫</h1>
+    <div id="score">점수: 0</div>
+    <div id="game-container"></div>
+    <button onclick="startGame()">게임 시작</button>
+
+    <!-- ✅ 모바일 컨트롤 버튼 -->
+    <div id="controls">
+        <button class="control-btn" onclick="handleControl('ArrowUp')">⬆</button>
+        <button class="control-btn" onclick="handleControl('ArrowLeft')">⬅</button>
+        <button class="control-btn" onclick="handleControl('ArrowDown')">⬇</button>
+        <button class="control-btn" onclick="handleControl('ArrowRight')">➡</button>
+        <button class="control-btn" onclick="handleControl('Space')">⏬</button>
+    </div>
+
+<script>
+const gameContainer = document.getElementById('game-container');
+const scoreDisplay = document.getElementById('score');
+const rows = 20;
+const cols = 10;
+let score = 0;
+let grid = Array.from({ length: rows }, () => Array(cols).fill(null));
+let currentPiece = null;
+let gameInterval = null;
+let fastDrop = false;
+
+// ✅ 음식 이미지
+const dessertImages = [
+    'https://cdn-icons-png.flaticon.com/512/1046/1046784.png',
+    'https://cdn-icons-png.flaticon.com/512/1046/1046786.png',
+    'https://cdn-icons-png.flaticon.com/512/1046/1046787.png',
+    'https://cdn-icons-png.flaticon.com/512/1046/1046788.png',
+    'https://cdn-icons-png.flaticon.com/512/1046/1046789.png'
+];
+
+// ✅ 테트로미노
+const tetrominoes = [
+    [[1,1,1,1]], [[1,1],[1,1]], [[0,1,0],[1,1,1]],
+    [[1,0,0],[1,1,1]], [[0,0,1],[1,1,1]], [[0,1,1],[1,1,0]], [[1,1,0],[0,1,1]]
+];
+
+// ✅ 블록 생성
+function createPiece() {
+    const shape = tetrominoes[Math.floor(Math.random() * tetrominoes.length)];
+    const img = dessertImages[Math.floor(Math.random() * dessertImages.length)];
+    currentPiece = { shape, x: 3, y: 0, img };
+    drawPiece();
+}
+
+// ✅ 블록 그리기
+function drawPiece() {
+    removeCurrentPiece();
+    currentPiece.shape.forEach((row, r) => {
+        row.forEach((cell, c) => {
+            if (cell) {
+                const div = document.createElement('div');
+                div.className = 'cell';
+                div.style.left = (currentPiece.x + c) * (gameContainer.clientWidth / cols) + 'px';
+                div.style.top = (currentPiece.y + r) * (gameContainer.clientHeight / rows) + 'px';
+                div.style.backgroundImage = `url(${currentPiece.img})`;
+                gameContainer.appendChild(div);
+            }
+        });
+    });
+}
+
+// ✅ 기존 블록 제거 후 고정 블록 다시 그리기
+function removeCurrentPiece() {
+    document.querySelectorAll('.cell').forEach(cell => cell.remove());
+    grid.forEach((row, r) => {
+        row.forEach((img, c) => {
+            if (img) {
+                const div = document.createElement('div');
+                div.className = 'cell';
+                div.style.left = c * (gameContainer.clientWidth / cols) + 'px';
+                div.style.top = r * (gameContainer.clientHeight / rows) + 'px';
+                div.style.backgroundImage = `url(${img})`;
+                gameContainer.appendChild(div);
+            }
+        });
+    });
+}
+
+// ✅ 충돌 체크
+function canMove(dx, dy, newShape = currentPiece.shape) {
+    for (let r = 0; r < newShape.length; r++) {
+        for (let c = 0; c < newShape[r].length; c++) {
+            if (newShape[r][c]) {
+                const newX = currentPiece.x + c + dx;
+                const newY = currentPiece.y + r + dy;
+                if (newX < 0 || newX >= cols || newY >= rows || (newY >= 0 && grid[newY][newX])) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+// ✅ 블록 고정
+function fixPiece() {
+    currentPiece.shape.forEach((row, r) => {
+        row.forEach((cell, c) => {
+            if (cell) {
+                grid[currentPiece.y + r][currentPiece.x + c] = currentPiece.img;
+            }
+        });
+    });
+    fastDrop = false;
+}
+
+// ✅ 줄 제거
+function clearLines() {
+    for (let y = rows - 1; y >= 0; y--) {
+        if (grid[y].every(cell => cell !== null)) {
+            score += 100;
+            scoreDisplay.textContent = '점수: ' + score;
+            grid.splice(y, 1);
+            grid.unshift(Array(cols).fill(null));
+        }
+    }
+}
+
+// ✅ 회전
+function rotatePiece() {
+    const newShape = currentPiece.shape[0].map((_, i) =>
+        currentPiece.shape.map(row => row[i]).reverse()
+    );
+    if (canMove(0, 0, newShape)) currentPiece.shape = newShape;
+}
+
+// ✅ 하강
+function moveDown() {
+    if (canMove(0, 1)) {
+        currentPiece.y++;
+    } else {
+        fixPiece();
+        clearLines();
+        if (grid[0].some(cell => cell !== null)) {
+            alert('게임 오버!');
+            clearInterval(gameInterval);
+            return;
+        }
+        createPiece();
+    }
+    drawPiece();
+}
+
+// ✅ 모바일 컨트롤
+function handleControl(key) {
+    if (!currentPiece) return;
+    if (key === 'ArrowLeft' && canMove(-1, 0)) currentPiece.x--;
+    if (key === 'ArrowRight' && canMove(1, 0)) currentPiece.x++;
+    if (key === 'ArrowDown' && canMove(0, 1)) currentPiece.y++;
+    if (key === 'ArrowUp') rotatePiece();
+    if (key === 'Space') fastDrop = true;
+    drawPiece();
+}
+
+// ✅ 게임 시작
+function startGame() {
+    gameContainer.innerHTML = '';
+    grid = Array.from({ length: rows }, () => Array(cols).fill(null));
+    score = 0;
+    scoreDisplay.textContent = '점수: 0';
+    createPiece();
+    if (gameInterval) clearInterval(gameInterval);
+    gameInterval = setInterval(() => {
+        moveDown();
+        if (fastDrop) moveDown();
+    }, 500);
+}
+</script>
+</body>
+</html>
